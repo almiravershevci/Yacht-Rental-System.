@@ -1,0 +1,341 @@
+services:
+  api-gateway:
+    build: ./api-gateway
+    volumes:
+      - ./api-gateway:/app
+      - ./shared:/app/shared
+      - /app/node_modules
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./api-gateway/.env
+    depends_on:
+      - auth-service
+      - user-service
+      - yacht-service
+      - payment-service
+      - contact-service
+    networks:
+      - server_default
+
+  auth-service:
+    build: ./auth-service
+    volumes:
+      - ./auth-service:/app
+    ports:
+      - "3001:3001"
+      - "5555:5555"
+    env_file:
+      - ./auth-service/.env
+    depends_on:
+      - auth-postgres
+      - redis
+    networks:
+      - server_default
+
+  auth-postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: authdb
+    volumes:
+      - auth_pg_data:/var/lib/postgresql/data
+    networks:
+      - server_default
+
+  redis:
+    image: redis:latest
+    ports:
+      - "6379:6379"
+    networks:
+      - server_default
+
+  user-service:
+    build: ./user-service
+    volumes:
+      - ./user-service:/app
+    ports:
+      - "3002:3002"
+      - "5557:5557"
+    env_file:
+      - ./user-service/.env
+    depends_on:
+      - user-postgres
+    networks:
+      - server_default
+
+  user-postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: userdb
+    volumes:
+      - user_pg_data:/var/lib/postgresql/data
+    networks:
+      - server_default
+
+  yacht-service:
+    build: ./yacht-service
+    volumes:
+      - ./yacht-service:/app
+    ports:
+      - "3003:3003"
+      - "5556:5556"
+    env_file:
+      - ./yacht-service/.env
+    depends_on:
+      - yacht-postgres
+      - redis
+    networks:
+      - server_default
+
+  yacht-postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: yachtdb
+    ports:
+      - "5434:5432"
+    volumes:
+      - yacht_pg_data:/var/lib/postgresql/data
+    networks:
+      - server_default
+
+  payment-service: # Added payment-service
+    build: ./payment-service
+    volumes:
+      - ./payment-service:/app
+    ports:
+      - "5000:5000"
+      - "5558:5558"
+    env_file:
+      - ./payment-service/.env # This is where you define the database URL for payment service
+    depends_on:
+      - payment-postgres
+    networks:
+      - server_default
+
+  payment-postgres: # Added PostgreSQL for payment-service
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: paymentdb
+    ports:
+      - "5435:5432" # You can choose another port if necessary
+    volumes:
+      - payment_pg_data:/var/lib/postgresql/data
+    networks:
+      - server_default
+
+  contact-service:
+    build: ./contact-service
+    volumes:
+      - ./contact-service:/app
+    ports:
+      - "5005:5005"
+      - "5559:5559"
+    env_file:
+      - ./contact-service/.env
+    depends_on:
+      - contact-postgres
+    networks:
+      - server_default
+
+  contact-postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: contactdb
+    ports:
+      - "5436:5432"
+    volumes:
+      - contact_pg_data:/var/lib/postgresql/data
+    networks:
+      - server_default
+
+  logging-service:
+    build: ./logging-service
+    volumes:
+      - ./logging-service:/app
+    ports:
+      - "3004:3004"
+    env_file:
+      - ./logging-service/.env
+    environment:
+      - PORT=3004 # Override .env to use port 3004
+    depends_on:
+      - logging-postgres
+      - elasticsearch
+    networks:
+      - server_default
+      - elk_network
+
+  background-worker:
+    build: ./background-worker
+    volumes:
+      - ./background-worker:/app
+      - ./shared:/app/shared
+    env_file:
+      - ./api-gateway/.env  # Use same env for Redis URL and secrets
+    depends_on:
+      - redis
+      - logging-service
+    networks:
+      - server_default
+    restart: unless-stopped
+
+  logging-postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: loggingdb
+    ports:
+      - "5437:5432"
+    volumes:
+      - logging_pg_data:/var/lib/postgresql/data
+    networks:
+      - server_default
+
+  # ELK Stack
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - elk_network
+    healthcheck:
+      test:
+        ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: logstash
+    volumes:
+      - ./elk-stack/logstash/pipeline:/usr/share/logstash/pipeline
+      - ./elk-stack/logstash/config:/usr/share/logstash/config
+    ports:
+      - "5044:5044"
+      - "5001:5000/tcp"
+      - "5001:5000/udp"
+      - "9600:9600"
+    environment:
+      - "LS_JAVA_OPTS=-Xmx256m -Xms256m"
+    depends_on:
+      - elasticsearch
+    networks:
+      - elk_network
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: kibana
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - xpack.security.enabled=false
+    depends_on:
+      - elasticsearch
+    networks:
+      - elk_network
+
+  # Monitoring Stack
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./monitoring/prometheus/prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    networks:
+      - server_default
+      - monitoring_network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+    depends_on:
+      - prometheus
+    networks:
+      - server_default
+      - monitoring_network
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    ports:
+      - "9100:9100"
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - monitoring_network
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-gateway
+    networks:
+      - server_default
+
+volumes:
+  auth_pg_data:
+  user_pg_data:
+  yacht_pg_data:
+  payment_pg_data:
+  contact_pg_data:
+  logging_pg_data:
+  elasticsearch_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  server_default:
+  elk_network:
+    driver: bridge
+  monitoring_network:
+    driver: bridge

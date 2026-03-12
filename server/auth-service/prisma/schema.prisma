@@ -1,0 +1,32 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+
+datasource db {
+provider = "postgresql"
+url = env("DATABASE_URL")
+}
+
+
+model User {
+id Int @id @default(autoincrement())
+email String @unique
+passwordHash String
+role String @default("USER")
+mfaEnabled Boolean @default(false)
+createdAt DateTime @default(now())
+
+
+RefreshTokens RefreshToken[]
+}
+
+
+model RefreshToken {
+id Int @id @default(autoincrement())
+token String @unique
+userId Int
+user User @relation(fields: [userId], references: [id])
+expiresAt DateTime
+}

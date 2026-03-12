@@ -1,0 +1,32 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Log {
+  id          Int       @id @default(autoincrement())
+  service     String
+  level       String
+  message     String    @db.Text
+  metadata    Json?
+  userId      Int?
+  ipAddress   String?
+  userAgent   String?
+  endpoint    String?
+  method      String?
+  statusCode  Int?
+  duration    Int?      // Duration in milliseconds
+  error       String?   @db.Text
+  stack       String?   @db.Text
+  createdAt   DateTime  @default(now())
+
+  @@index([service])
+  @@index([level])
+  @@index([createdAt])
+  @@index([userId])
+}

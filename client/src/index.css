@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+/* Tailwind v4 theme config (colors/fonts) */
+@theme {
+  /* brand colors */
+  --color-primaryBlue: #183170;
+  --color-primaryAccent: #3b71fb;
+  --color-accentOrange: #ff7928;
+  --color-darkBg: #0b0909;
+
+  /* fonts */
+  --font-unna: "Unna", serif;
+  --font-dmsans: "DM Sans", system-ui, sans-serif;
+}
+
+.input {
+  @apply w-full rounded-xl bg-black/30 px-4 py-2.5 border border-white/10 text-sm text-white placeholder:text-gray-500 focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500 outline-none transition;
+}

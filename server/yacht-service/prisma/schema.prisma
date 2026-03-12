@@ -1,0 +1,99 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Yacht {
+  id          Int         @id @default(autoincrement())
+  name        String      // Full name (e.g., "Ocean Dream #1", "Ocean Dream #2")
+  modelName   String?     // Model/category name (e.g., "Ocean Dream") - groups variants together (nullable for backward compatibility)
+  description String?
+  capacity    Int
+  price       Float  
+  imageUrl    String?
+  createdAt   DateTime    @default(now())
+  isDeleted   Boolean     @default(false)
+  location    String
+  status      YachtStatus @default(AVAILABLE)
+  type        YachtType
+  isMainModel Boolean     @default(false) // If true, this is the representative yacht shown in listings
+
+  bookings    Booking[]
+  availabilityBlocks AvailabilityBlock[]
+  updatedAt   DateTime    @updatedAt
+}
+
+model Booking {
+  id         String   @id @default(uuid())
+  userId     String
+  yachtId    Int
+  startDate  DateTime
+  endDate    DateTime
+  totalPrice Float
+  status     BookingStatus @default(PENDING)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  yacht      Yacht @relation(fields: [yachtId], references: [id])
+  payments   Payment[]
+}
+
+model AvailabilityBlock {
+  id        String   @id @default(uuid())
+  yachtId   Int
+
+  startDate DateTime
+  endDate   DateTime
+  reason    BlockReason
+
+  yacht     Yacht @relation(fields: [yachtId], references: [id])
+}
+
+model Payment {
+  id         String        @id @default(uuid())
+  bookingId  String
+  amount     Float
+  status     PaymentStatus @default(PENDING)
+  method     String?       // e.g., "card", "paypal"
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+
+enum YachtStatus {
+  AVAILABLE
+  RENTED
+  MAINTENANCE
+}
+
+enum YachtType {
+  SAILING
+  MOTOR
+  LUXURY
+  CATAMARAN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum BlockReason {
+  MAINTENANCE
+  ADMIN_BLOCK
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
